@@ -53,6 +53,9 @@ dotnet_diagnostic.CA1725.severity = suggestion
 # static factories on generic types (e.g. Result<T>.Success) are an intended pattern
 dotnet_diagnostic.CA1000.severity = none
 
+# names that clash with Visual Basic keywords (Shared, Error): this template is C# only
+dotnet_diagnostic.CA1716.severity = none
+
 # EF Core migrations are generated code
 [**/Migrations/*.cs]
 generated_code = true

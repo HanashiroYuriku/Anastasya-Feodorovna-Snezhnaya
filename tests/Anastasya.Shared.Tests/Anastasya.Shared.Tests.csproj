@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- SQLite in memory is enough for the EF conventions here. Module tests run against real PostgreSQL -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Shared\Anastasya.Shared.Infrastructure\Anastasya.Shared.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>
