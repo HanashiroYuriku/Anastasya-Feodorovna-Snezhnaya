@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Shared\Anastasya.Shared.Application\Anastasya.Shared.Application.csproj" />
+    <ProjectReference Include="..\Anastasya.Modules.Identity.Contracts\Anastasya.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\Anastasya.Modules.Identity.Domain\Anastasya.Modules.Identity.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

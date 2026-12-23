@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Reads the csproj files under src/, so it needs no project references and covers new modules automatically -->
+
+</Project>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Shared\Anastasya.Shared.Infrastructure\Anastasya.Shared.Infrastructure.csproj" />
+    <ProjectReference Include="..\Anastasya.Modules.Identity.Application\Anastasya.Modules.Identity.Application.csproj" />
+  </ItemGroup>
+
+</Project>
