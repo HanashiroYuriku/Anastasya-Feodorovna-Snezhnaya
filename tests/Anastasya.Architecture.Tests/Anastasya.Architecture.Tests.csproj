@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Reads the csproj files under src/, so it needs no project references and covers new modules automatically -->
+  <!-- The wildcard picks up the Domain project of every new module -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\**\*.Domain.csproj" />
+  </ItemGroup>
 
 </Project>

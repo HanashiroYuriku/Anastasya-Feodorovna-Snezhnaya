@@ -2,35 +2,118 @@
 
 A .NET 10 template for a modular monolith built with Domain-Driven Design. Code uses the short name `Anastasya`.
 
-> Status: the shared building blocks are in place. The Identity module (users and authentication) has no features yet.
+> **Status:** the shared building blocks and the Identity business rules are in place. There is no database connection or auth endpoint yet.
 
-## Structure
+## Architecture
 
-```text
-src/
-  Host/Anastasya.Api              startup, middleware, module registration
-  Shared/Anastasya.Shared.*       building blocks used by every module
-  Modules/<Name>/
-    Anastasya.Modules.<Name>.Domain          entities and business rules, no libraries
-    Anastasya.Modules.<Name>.Application     use cases
-    Anastasya.Modules.<Name>.Infrastructure  database, external services, endpoints
-    Anastasya.Modules.<Name>.Contracts       the only project other modules may reference
-tests/
-  Anastasya.Architecture.Tests    checks the reference rules for every project in src/
-  Anastasya.Shared.Tests          tests for the building blocks
+The application is deployed as one program, but its code is split into **modules** that each own one business area. Two ideas shape it:
+
+- **Modular monolith:** modules cannot reach into each other's code or data. They only see what another module publishes in its `Contracts` project.
+- **Domain-Driven Design:** business rules live in the domain classes themselves, so an object cannot be put into an invalid state from outside.
+
+### Dependency direction
+
+An arrow means "references". `Domain` sits at the bottom and knows nothing about databases or HTTP.
+
+```mermaid
+flowchart TD
+    Api[Anastasya.Api]
+
+    subgraph Identity[Identity module]
+        II[Infrastructure] --> IA[Application]
+        IA --> ID[Domain]
+        IA --> IC[Contracts]
+    end
+
+    subgraph Shared
+        SI[Shared.Infrastructure] --> SA[Shared.Application]
+        SA --> SD[Shared.Domain]
+    end
+
+    Other[Another module]
+
+    Api --> II
+    Api --> SI
+    II --> SI
+    IA --> SA
+    ID --> SD
+    Other -. only allowed way in .-> IC
 ```
 
-Dependency direction: `Api -> Infrastructure -> Application -> Domain -> Shared.Domain`.
+### Layers of a module
+
+| Project | Responsibility | Must not contain |
+| --- | --- | --- |
+| `Domain` | Entities, value objects, business rules | Any library, database or HTTP code |
+| `Application` | Use cases: load an aggregate, call its methods, save it | Business rules, EF Core, HTTP |
+| `Infrastructure` | DbContext, external services, endpoints, module registration | Business rules |
+| `Contracts` | Types other modules may use | References to any other project or library |
+
+`Shared` has the same layers, but holds only technical building blocks. Code that belongs to one business area goes in a module.
+
+### Folder structure
+
+```text
+Anastasya.sln
+├── Directory.Build.props                  # build settings for every project (warnings are errors)
+├── Directory.Packages.props               # every NuGet version in one place
+├── docker-compose.yml                     # local PostgreSQL
+│
+├── src/
+│   ├── Host/
+│   │   └── Anastasya.Api/                 # startup, middleware, module registration
+│   │
+│   ├── Shared/
+│   │   ├── Anastasya.Shared.Domain/
+│   │   │   ├── Entities/                  # Entity, AggregateRoot, ValueObject, auditing and soft delete interfaces
+│   │   │   └── Results/                   # Result, Error
+│   │   ├── Anastasya.Shared.Application/
+│   │   │   └── Abstractions/              # ICurrentUser
+│   │   └── Anastasya.Shared.Infrastructure/
+│   │       ├── Http/                      # Error to HTTP response, current user from the request
+│   │       └── Persistence/               # ModuleDbContext, AuditInterceptor
+│   │
+│   └── Modules/
+│       └── Identity/                      # users and authentication
+│           ├── Anastasya.Modules.Identity.Domain/
+│           │   └── Users/                 # User (aggregate), RefreshToken, Email, Role
+│           ├── Anastasya.Modules.Identity.Application/     # empty for now
+│           ├── Anastasya.Modules.Identity.Infrastructure/  # IdentityModule, no services yet
+│           └── Anastasya.Modules.Identity.Contracts/       # empty for now
+│
+└── tests/
+    ├── Anastasya.Architecture.Tests/              # project references and domain encapsulation
+    ├── Anastasya.Shared.Tests/                    # building blocks
+    └── Anastasya.Modules.Identity.Domain.Tests/   # Identity business rules, no database
+```
+
+The architecture tests check every project under `src/`, including new modules. A forbidden project reference, a library in `Domain` or `Contracts`, or a public setter in `Domain` fails the test run.
 
 ## Conventions
 
-- **Entities** have private setters and change only through their methods. Aggregates derive from `AggregateRoot`, which carries the audit fields.
+- **Aggregates** derive from `AggregateRoot`, which carries the audit fields. An aggregate is loaded and saved as a whole, and the entities inside it change only through its methods. For example, only `User` can create a `RefreshToken`.
+- **Entities** have private setters and change only through their methods.
 - **Ids** are UUID v7 by default. For another type, derive from `Entity<TId>` or `AggregateRoot<TId>`: `int` and `long` are generated by the database, other types are passed to the constructor.
 - **Value objects** are sealed records deriving from `ValueObject`, created through a method that returns a `Result`.
 - **Expected failures** return `Result` / `Error`; endpoints turn them into RFC 7807 responses with `ToProblem()`. Exceptions are for bugs and infrastructure failures.
 - **Audit fields** are stamped by `AuditInterceptor` on save. Never set them by hand.
-- **Soft delete** is opt-in with `ISoftDeletable`. Call `Remove` as usual; to read deleted rows, use `IgnoreQueryFilters([ModuleDbContext.SoftDeleteFilter])`. `ExecuteDelete` and `ExecuteUpdate` bypass the interceptor.
-- **DbContexts** derive from `ModuleDbContext`, one schema per module.
+- **Soft delete** is opt-in with `ISoftDeletable`. Call `Remove` as usual; to read deleted rows, use `IgnoreQueryFilters([ModuleDbContext.SoftDeleteFilter])`. Two limits: `ExecuteDelete` and `ExecuteUpdate` bypass the interceptor, and loaded child entities that are not `ISoftDeletable` can be deleted permanently along with their parent.
+- **DbContexts** derive from `ModuleDbContext`, one schema per module. Do not join across modules.
+
+## Identity rules
+
+- Five failed logins in a row lock the account for 15 minutes.
+- A user can be logged in on several devices, each with its own refresh token. Only token hashes are stored.
+- A refresh token works once. Reusing one ends every session of that user.
+- Changing the password ends every session.
+- New users get the `User` role; `Admin` has to be given explicitly.
+
+## Adding a module
+
+1. Create `src/Modules/<Name>/` with the four projects `Anastasya.Modules.<Name>.{Domain,Application,Infrastructure,Contracts}`, using the same references as Identity.
+2. Add a `<Name>Module` class in `Infrastructure` with `Add<Name>Module` and `Map<Name>Module`, like `IdentityModule`.
+3. Reference that `Infrastructure` project from `Anastasya.Api` and call both methods in `Program.cs`.
+4. Add the projects to `Anastasya.sln` and run `dotnet test`.
 
 ## Getting started
 

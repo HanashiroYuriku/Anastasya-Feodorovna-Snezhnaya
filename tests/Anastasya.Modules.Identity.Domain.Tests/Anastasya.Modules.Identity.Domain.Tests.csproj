@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Business rules only: no database, no HTTP -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\Identity\Anastasya.Modules.Identity.Domain\Anastasya.Modules.Identity.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
