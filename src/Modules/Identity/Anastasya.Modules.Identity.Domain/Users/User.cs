@@ -64,7 +64,20 @@ public sealed class User : AggregateRoot, ISoftDeletable
         return Result.Success();
     }
 
-    public void ChangeRole(Role role) => Role = role;
+    // Without any admin left, nobody could appoint a new one
+    public Result ChangeRole(Role role, bool otherAdminExists)
+    {
+        if (Role == Role.Admin && role != Role.Admin && !otherAdminExists)
+        {
+            return UserErrors.LastAdmin;
+        }
+
+        Role = role;
+        return Result.Success();
+    }
+
+    public Result CheckCanBeDeleted(bool otherAdminExists) =>
+        Role == Role.Admin && !otherAdminExists ? UserErrors.LastAdmin : Result.Success();
 
     // A failed login changes the user too: save it, or the lockout never triggers
     public Result Login(string password, IPasswordHasher hasher, DateTimeOffset now)

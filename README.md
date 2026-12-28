@@ -2,7 +2,7 @@
 
 A .NET 10 template for a modular monolith built with Domain-Driven Design. Code uses the short name `Anastasya`.
 
-> **Status:** registration, login, sessions and profile work end to end on PostgreSQL. Not included yet: endpoints for admins, rate limiting, email verification, and communication between modules (domain events are collected but not sent).
+> **Status:** registration, login, sessions, profile and user administration work end to end on PostgreSQL. Not included yet: email verification, password reset, and communication between modules (domain events are collected but not sent).
 
 ## Architecture
 
@@ -80,7 +80,8 @@ Anastasya.sln
 │   │   │   └── Results/                   # Result, Error
 │   │   ├── Anastasya.Shared.Application/
 │   │   │   ├── Abstractions/              # ICurrentUser
-│   │   │   └── Behaviors/                 # validation and logging around every command and query
+│   │   │   ├── Behaviors/                 # validation and logging around every command and query
+│   │   │   └── Paging/                    # PageRequest, PagedList
 │   │   └── Anastasya.Shared.Infrastructure/
 │   │       ├── Http/                      # Error to HTTP response, current user from the request
 │   │       └── Persistence/               # ModuleDbContext, AuditInterceptor, database registration
@@ -91,12 +92,14 @@ Anastasya.sln
 │           │   └── Users/                 # User (aggregate), RefreshToken, Email, Role
 │           ├── Anastasya.Modules.Identity.Application/
 │           │   ├── Abstractions/          # IUserRepository, ITokenService
+│           │   ├── Admin/                 # ListUsers, ChangeRole, DeleteUser
 │           │   ├── Auth/                  # Register, Login, RefreshSession, Logout
 │           │   └── Users/                 # GetProfile, UpdateProfile, ChangePassword
 │           ├── Anastasya.Modules.Identity.Infrastructure/
-│           │   ├── Authentication/        # JWT, password hashing
+│           │   ├── Authentication/        # JWT, password hashing, admin check
 │           │   ├── Endpoints/             # routes, refresh token cookie
 │           │   ├── Persistence/           # DbContext, repository, table mapping, migrations
+│           │   ├── RateLimiting/          # limit on password attempts per client address
 │           │   ├── Seeding/               # first admin
 │           │   └── IdentityModule.cs      # the module's entry point
 │           └── Anastasya.Modules.Identity.Contracts/       # empty until another module needs Identity
@@ -129,20 +132,25 @@ The architecture tests check every project under `src/`, including new modules. 
 - A user can be logged in on several devices, each with its own refresh token. Only token hashes are stored.
 - A refresh token works once. Reusing one ends every session of that user.
 - Changing the password ends every session.
-- New users get the `User` role; `Admin` has to be given explicitly.
+- New users get the `User` role; only an admin can make someone else `Admin`.
+- The last admin cannot be demoted or deleted, not even when two admins step down at the same moment.
+- Deleting a user is a soft delete. Their sessions end and their email can be registered again.
 
 ## API
 
-| Method | Path | Login required | Purpose |
+| Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| POST | `/api/v1/auth/register` | no | Create an account |
-| POST | `/api/v1/auth/login` | no | Returns `accessToken`, sets the refresh token cookie |
+| POST | `/api/v1/auth/register` | public | Create an account |
+| POST | `/api/v1/auth/login` | public | Returns `accessToken`, sets the refresh token cookie |
 | POST | `/api/v1/auth/refresh` | cookie | New access token, replaces the cookie |
 | POST | `/api/v1/auth/logout` | cookie | Ends this session |
-| GET | `/api/v1/users/me` | yes | Own profile |
-| PUT | `/api/v1/users/me` | yes | Change `fullName` |
-| PUT | `/api/v1/users/me/password` | yes | Change the password |
-| GET | `/health` | no | Includes the database |
+| GET | `/api/v1/users/me` | logged in | Own profile |
+| PUT | `/api/v1/users/me` | logged in | Change `fullName` |
+| PUT | `/api/v1/users/me/password` | logged in | Change the password |
+| GET | `/api/v1/users?page=1&pageSize=20` | admin | List users, newest first, at most 100 per page |
+| PUT | `/api/v1/users/{id}/role` | admin | Set `role` to `User` or `Admin` |
+| DELETE | `/api/v1/users/{id}` | admin | Delete a user |
+| GET | `/health` | public | Includes the database |
 
 In development, interactive docs are at `http://localhost:5080/scalar` and the OpenAPI file is at `/openapi/v1.json`. Neither is served in production.
 
@@ -150,7 +158,8 @@ Send the access token as `Authorization: Bearer <token>`. Notes for frontends:
 
 - The refresh token is an `HttpOnly`, `Secure`, `SameSite=Strict` cookie, so requests need `credentials: "include"` and the frontend has to be on the same site as the API (`app.example.com` with `api.example.com`, or any `localhost` port).
 - Never send two refresh requests at once. The second one reuses the token and logs the user out everywhere, so share one pending refresh between requests and browser tabs.
-- An access token stays valid until it expires (15 minutes), even after logout or a role change.
+- An access token stays valid until it expires (15 minutes), even after logout. Admin endpoints are the exception: they check the role in the database, so removing an admin takes effect immediately.
+- Register, login and password change share a limit of 10 requests per minute per client address. Beyond that the API answers `429` with a `Retry-After` header.
 
 ## Configuration
 
@@ -159,10 +168,17 @@ Send the access token as `Authorization: Bearer <token>`. Notes for frontends:
 | `ConnectionStrings:Database` | yes | PostgreSQL connection |
 | `Identity:Jwt:SigningKey` | yes | At least 32 characters. The API does not start without it |
 | `Identity:Jwt:AccessTokenLifetime`, `RefreshTokenLifetime` | no | Default 15 minutes and 7 days |
+| `Identity:RateLimit:PermitLimit`, `Window` | no | Default 10 requests per minute |
 | `Identity:AdminSeed:Email`, `Password`, `FullName` | for the first admin | See below |
 | `Cors:AllowedOrigins` | for browser frontends | Allowed frontend addresses |
 
 `appsettings.Development.json` holds values for local use only. In production, set the secrets as environment variables, for example `Identity__Jwt__SigningKey`.
+
+### Behind a reverse proxy
+
+The rate limit uses the client address. Behind a proxy such as nginx, every request seems to come from the proxy, so all users would share one limit. Set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` to use the address the proxy passes on. Do this only if the API cannot be reached without going through the proxy, because otherwise clients can fake their address.
+
+The counters are kept in memory, so each running instance of the API counts separately.
 
 ### First admin
 

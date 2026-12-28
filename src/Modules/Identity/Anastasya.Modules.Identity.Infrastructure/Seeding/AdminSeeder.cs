@@ -72,7 +72,7 @@ internal sealed partial class AdminSeeder : IHostedService
             throw new InvalidOperationException($"{AdminSeedOptions.SectionName} is not valid: {user.Error.Message}");
         }
 
-        user.Value.ChangeRole(Role.Admin);
+        user.Value.ChangeRole(Role.Admin, otherAdminExists: false);
         return user.Value;
     }
 

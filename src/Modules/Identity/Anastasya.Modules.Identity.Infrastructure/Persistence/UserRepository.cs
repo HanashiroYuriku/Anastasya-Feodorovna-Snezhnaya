@@ -1,7 +1,9 @@
 using Anastasya.Modules.Identity.Application.Abstractions;
 using Anastasya.Modules.Identity.Domain.Users;
 using Anastasya.Modules.Identity.Infrastructure.Persistence.Configurations;
+using Anastasya.Shared.Application.Paging;
 using Anastasya.Shared.Domain.Results;
+using Anastasya.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -57,6 +59,23 @@ internal sealed class UserRepository : IUserRepository
         }
     }
 
+    public void Remove(User user) => _context.Users.Remove(user);
+
+    // UUID v7 ids are in creation order
+    public Task<PagedList<User>> ListAsync(PageRequest page, CancellationToken cancellationToken) =>
+        _context.Users.AsNoTracking().OrderByDescending(u => u.Id).ToPagedListAsync(page, cancellationToken);
+
+    public async Task LockAdminChangesAsync(CancellationToken cancellationToken)
+    {
+        await EnsureTransactionAsync(cancellationToken);
+        await _context.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtext('identity.admins'))",
+            cancellationToken);
+    }
+
+    public Task<bool> OtherAdminExistsAsync(Guid userId, CancellationToken cancellationToken) =>
+        _context.Users.AnyAsync(u => u.Role == Role.Admin && u.Id != userId, cancellationToken);
+
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         await _context.SaveChangesAsync(cancellationToken);
@@ -68,7 +87,15 @@ internal sealed class UserRepository : IUserRepository
         }
     }
 
-    // If the request ends without saving, disposing the DbContext rolls back and releases the lock
+    // If the request ends without saving, disposing the DbContext rolls back and releases the locks
+    private async Task EnsureTransactionAsync(CancellationToken cancellationToken)
+    {
+        if (_context.Database.CurrentTransaction is null)
+        {
+            await _context.Database.BeginTransactionAsync(cancellationToken);
+        }
+    }
+
     private async Task<User?> LoadLockedAsync(Guid? id, CancellationToken cancellationToken)
     {
         if (id is null)
@@ -76,11 +103,7 @@ internal sealed class UserRepository : IUserRepository
             return null;
         }
 
-        if (_context.Database.CurrentTransaction is null)
-        {
-            await _context.Database.BeginTransactionAsync(cancellationToken);
-        }
-
+        await EnsureTransactionAsync(cancellationToken);
         await _context.Database.ExecuteSqlAsync(
             $"SELECT 1 FROM identity.users WHERE id = {id} FOR UPDATE",
             cancellationToken);

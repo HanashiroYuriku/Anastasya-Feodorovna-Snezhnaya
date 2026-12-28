@@ -1,4 +1,5 @@
 using Anastasya.Modules.Identity.Domain.Users;
+using Anastasya.Shared.Application.Paging;
 using Anastasya.Shared.Domain.Results;
 
 namespace Anastasya.Modules.Identity.Application.Abstractions;
@@ -18,6 +19,16 @@ public interface IUserRepository
 
     // Saves right away. Fails with EmailTaken if the address is in use
     Task<Result> AddAsync(User user, CancellationToken cancellationToken);
+
+    void Remove(User user);
+
+    Task<PagedList<User>> ListAsync(PageRequest page, CancellationToken cancellationToken);
+
+    // Call before loading the user to demote or delete, and hold until SaveChangesAsync. Otherwise the last two
+    // admins could be removed at the same moment, each request seeing the other admin
+    Task LockAdminChangesAsync(CancellationToken cancellationToken);
+
+    Task<bool> OtherAdminExistsAsync(Guid userId, CancellationToken cancellationToken);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

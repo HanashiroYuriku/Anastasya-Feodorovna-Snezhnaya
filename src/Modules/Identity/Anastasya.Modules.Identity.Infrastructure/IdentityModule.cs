@@ -2,6 +2,7 @@ using Anastasya.Modules.Identity.Application.Abstractions;
 using Anastasya.Modules.Identity.Infrastructure.Authentication;
 using Anastasya.Modules.Identity.Infrastructure.Endpoints;
 using Anastasya.Modules.Identity.Infrastructure.Persistence;
+using Anastasya.Modules.Identity.Infrastructure.RateLimiting;
 using Anastasya.Modules.Identity.Infrastructure.Seeding;
 using Anastasya.Shared.Application;
 using Anastasya.Shared.Infrastructure.Persistence;
@@ -19,6 +20,7 @@ public static class IdentityModule
         services.AddModuleDbContext<IdentityDbContext>(IdentityDbContext.SchemaName);
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddJwtAuthentication();
+        services.AddAuthRateLimit();
 
         services.AddOptions<AdminSeedOptions>().BindConfiguration(AdminSeedOptions.SectionName);
         services.AddHostedService<AdminSeeder>();
@@ -30,6 +32,7 @@ public static class IdentityModule
     {
         endpoints.MapAuthEndpoints();
         endpoints.MapUserEndpoints();
+        endpoints.MapAdminEndpoints();
 
         return endpoints;
     }

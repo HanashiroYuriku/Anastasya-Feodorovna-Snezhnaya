@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Anastasya.Modules.Identity.IntegrationTests;
 
-// The only tests that create admins. They share a class so they run one after another
+[Collection(AdminTestGroup.Name)]
 public class AdminSeederTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -21,7 +21,7 @@ public class AdminSeederTests
     [Fact]
     public async Task Startup_WithoutAnyAdmin_CreatesOneAndOnlyOne()
     {
-        await RemoveAdmins();
+        await _api.SetAdmins();
 
         await using var first = StartWith("first-admin@example.com");
         var client = ApiFactory.CreateTestClient(first, "first-admin@example.com");
@@ -37,7 +37,7 @@ public class AdminSeederTests
     [Fact]
     public async Task Startup_EmailOfANormalUser_DoesNotPromoteThem()
     {
-        await RemoveAdmins();
+        await _api.SetAdmins();
         var client = _api.CreateTestClient();
         await client.RegisterAndLogin();
 
@@ -51,7 +51,7 @@ public class AdminSeederTests
     [Fact]
     public async Task Startup_WithAWeakAdminPassword_Fails()
     {
-        await RemoveAdmins();
+        await _api.SetAdmins();
         await using var api = StartWith("weak@example.com", "short");
 
         Assert.Throws<InvalidOperationException>(() => api.CreateClient());
@@ -63,10 +63,4 @@ public class AdminSeederTests
             builder.UseSetting("Identity:AdminSeed:Email", email);
             builder.UseSetting("Identity:AdminSeed:Password", password);
         });
-
-    private Task RemoveAdmins() => _api.WithDbContext(async context =>
-    {
-        context.Users.RemoveRange(await context.Users.Where(u => u.Role == Role.Admin).ToListAsync(Ct));
-        await context.SaveChangesAsync(Ct);
-    });
 }

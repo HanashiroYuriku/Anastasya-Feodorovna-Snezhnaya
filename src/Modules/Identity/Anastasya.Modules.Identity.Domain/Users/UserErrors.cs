@@ -18,6 +18,9 @@ public static class UserErrors
     public static readonly Error EmailTaken =
         Error.Conflict("user.email_taken", "The email address is already registered.");
 
+    public static readonly Error LastAdmin =
+        Error.Conflict("user.last_admin", "This is the last admin. Make someone else admin first.");
+
     public static readonly Error NotFound =
         Error.NotFound("user.not_found", "The user does not exist.");
 

@@ -44,6 +44,21 @@ public class UserAccountTests : UserTestBase
     }
 
     [Fact]
+    public void LastAdmin_CannotBeDemotedOrDeleted()
+    {
+        var admin = NewUser();
+        Assert.True(admin.ChangeRole(Role.Admin, otherAdminExists: false).IsSuccess);
+
+        Assert.Equal(UserErrors.LastAdmin, admin.ChangeRole(Role.User, otherAdminExists: false).Error);
+        Assert.Equal(UserErrors.LastAdmin, admin.CheckCanBeDeleted(otherAdminExists: false).Error);
+        Assert.Equal(Role.Admin, admin.Role);
+
+        Assert.True(admin.CheckCanBeDeleted(otherAdminExists: true).IsSuccess);
+        Assert.True(admin.ChangeRole(Role.User, otherAdminExists: true).IsSuccess);
+        Assert.Equal(Role.User, admin.Role);
+    }
+
+    [Fact]
     public void ChangePassword_ReplacesPasswordAndEndsEverySession()
     {
         var user = NewUser();

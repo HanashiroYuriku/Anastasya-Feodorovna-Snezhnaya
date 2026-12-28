@@ -1,5 +1,6 @@
 using Anastasya.Modules.Identity.Application.Auth;
 using Anastasya.Modules.Identity.Domain.Users;
+using Anastasya.Modules.Identity.Infrastructure.RateLimiting;
 using Anastasya.Shared.Domain.Results;
 using Anastasya.Shared.Infrastructure.Http;
 using Cortex.Mediator;
@@ -23,12 +24,16 @@ internal static class AuthEndpoints
 
         group.MapPost("/register", Register)
             .WithSummary("Create an account")
+            .RequireRateLimiting(AuthRateLimit.Policy)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .Produces<RegisterResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         group.MapPost("/login", Login)
             .WithSummary("Log in")
+            .RequireRateLimiting(AuthRateLimit.Policy)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .WithDescription("Returns the access token and sets the refresh token as an HttpOnly cookie.")
             .Produces<AccessTokenResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest)

@@ -1,4 +1,5 @@
 using Anastasya.Modules.Identity.Application.Users;
+using Anastasya.Modules.Identity.Infrastructure.RateLimiting;
 using Anastasya.Shared.Infrastructure.Http;
 using Cortex.Mediator;
 using Microsoft.AspNetCore.Builder;
@@ -30,6 +31,8 @@ internal static class UserEndpoints
 
         group.MapPut("/password", ChangePassword)
             .WithSummary("Change your password")
+            .RequireRateLimiting(AuthRateLimit.Policy)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .WithDescription("Ends every session, this one included.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status400BadRequest);

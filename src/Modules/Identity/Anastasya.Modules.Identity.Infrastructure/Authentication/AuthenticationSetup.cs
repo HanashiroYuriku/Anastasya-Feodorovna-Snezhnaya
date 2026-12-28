@@ -1,6 +1,7 @@
 using Anastasya.Modules.Identity.Application.Abstractions;
 using Anastasya.Modules.Identity.Domain.Users;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -36,7 +37,11 @@ internal static class AuthenticationSetup
                     RoleClaimType = TokenService.RoleClaim,
                 };
             });
-        services.AddAuthorization();
+        services.AddAuthorizationBuilder()
+            .AddPolicy(ActiveAdminRequirement.Policy, policy => policy
+                .RequireAuthenticatedUser()
+                .AddRequirements(new ActiveAdminRequirement()));
+        services.AddScoped<IAuthorizationHandler, ActiveAdminHandler>();
 
         return services;
     }

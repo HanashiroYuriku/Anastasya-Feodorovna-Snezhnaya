@@ -63,6 +63,18 @@ public sealed class TestClient
     public Task<HttpResponseMessage> PutPassword(string? accessToken, object body) =>
         Send(HttpMethod.Put, "/api/v1/users/me/password", accessToken, body: body);
 
+    public async Task<Guid> GetId(string? accessToken) =>
+        (await ReadJson(await GetMe(accessToken))).GetProperty("id").GetGuid();
+
+    public Task<HttpResponseMessage> ListUsers(string? accessToken, string query = "") =>
+        Send(HttpMethod.Get, "/api/v1/users" + query, accessToken);
+
+    public Task<HttpResponseMessage> PutRole(string? accessToken, Guid userId, string? role) =>
+        Send(HttpMethod.Put, $"/api/v1/users/{userId}/role", accessToken, body: new { role });
+
+    public Task<HttpResponseMessage> DeleteUser(string? accessToken, Guid userId) =>
+        Send(HttpMethod.Delete, $"/api/v1/users/{userId}", accessToken);
+
     private Task<HttpResponseMessage> Send(
         HttpMethod method,
         string path,

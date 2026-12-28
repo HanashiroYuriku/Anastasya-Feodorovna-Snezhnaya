@@ -1,3 +1,4 @@
+using Anastasya.Modules.Identity.Domain.Users;
 using Anastasya.Modules.Identity.Infrastructure.Persistence;
 using Anastasya.Modules.Identity.IntegrationTests.Support;
 using Microsoft.AspNetCore.Hosting;
@@ -28,6 +29,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await action(scope.ServiceProvider.GetRequiredService<IdentityDbContext>());
     }
 
+    // Makes exactly these users admin and everyone else a normal user
+    public Task SetAdmins(params string[] emails) => WithDbContext(async context =>
+    {
+        var admins = emails.Select(e => Email.Create(e).Value).ToList();
+        await context.Users
+            .Where(u => u.Role == Role.Admin && !admins.Contains(u.Email))
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.Role, Role.User));
+        await context.Users
+            .Where(u => admins.Contains(u.Email))
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.Role, Role.Admin));
+    });
+
     // The refresh token cookie is Secure, so the address has to be https.
     // Cookies are handled by TestClient, because some tests replay an old one
     public TestClient CreateTestClient() => CreateTestClient(this);
@@ -49,5 +62,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseSetting("ConnectionStrings:Database", _postgres.GetConnectionString());
         builder.UseSetting("Identity:Jwt:SigningKey", "integration-tests-signing-key-32-bytes-or-more");
+
+        // All tests share one client address
+        builder.UseSetting("Identity:RateLimit:PermitLimit", "100000");
     }
 }

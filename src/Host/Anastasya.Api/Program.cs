@@ -27,6 +27,7 @@ var app = builder.Build();
 
 app.UseSharedErrorHandling();
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
