@@ -13,12 +13,13 @@ public sealed class TestClient
 
     private readonly HttpClient _http;
 
-    public TestClient(HttpClient http)
+    public TestClient(HttpClient http, string? email = null)
     {
         _http = http;
+        Email = email ?? $"{Guid.NewGuid():N}@example.com";
     }
 
-    public string Email { get; } = $"{Guid.NewGuid():N}@example.com";
+    public string Email { get; }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

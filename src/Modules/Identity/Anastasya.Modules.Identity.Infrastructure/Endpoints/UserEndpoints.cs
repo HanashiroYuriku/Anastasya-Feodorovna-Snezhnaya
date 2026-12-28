@@ -13,11 +13,26 @@ internal static class UserEndpoints
 
     public static void MapUserEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup(MePath).WithTags("Users").RequireAuthorization();
+        var group = endpoints.MapGroup(MePath)
+            .WithTags("Users")
+            .RequireAuthorization()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
-        group.MapGet("/", GetProfile);
-        group.MapPut("/", UpdateProfile);
-        group.MapPut("/password", ChangePassword);
+        group.MapGet("/", GetProfile)
+            .WithSummary("Get your profile")
+            .Produces<Profile>();
+
+        group.MapPut("/", UpdateProfile)
+            .WithSummary("Update your profile")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest);
+
+        group.MapPut("/password", ChangePassword)
+            .WithSummary("Change your password")
+            .WithDescription("Ends every session, this one included.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest);
     }
 
     private static async Task<IResult> GetProfile(IMediator mediator, CancellationToken cancellationToken)

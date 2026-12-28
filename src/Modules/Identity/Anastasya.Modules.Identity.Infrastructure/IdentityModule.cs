@@ -2,6 +2,7 @@ using Anastasya.Modules.Identity.Application.Abstractions;
 using Anastasya.Modules.Identity.Infrastructure.Authentication;
 using Anastasya.Modules.Identity.Infrastructure.Endpoints;
 using Anastasya.Modules.Identity.Infrastructure.Persistence;
+using Anastasya.Modules.Identity.Infrastructure.Seeding;
 using Anastasya.Shared.Application;
 using Anastasya.Shared.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
@@ -18,6 +19,9 @@ public static class IdentityModule
         services.AddModuleDbContext<IdentityDbContext>(IdentityDbContext.SchemaName);
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddJwtAuthentication();
+
+        services.AddOptions<AdminSeedOptions>().BindConfiguration(AdminSeedOptions.SectionName);
+        services.AddHostedService<AdminSeeder>();
 
         return services;
     }

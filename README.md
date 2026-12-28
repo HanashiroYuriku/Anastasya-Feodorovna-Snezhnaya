@@ -2,7 +2,7 @@
 
 A .NET 10 template for a modular monolith built with Domain-Driven Design. Code uses the short name `Anastasya`.
 
-> **Status:** registration, login, sessions and profile work end to end on PostgreSQL. Not included yet: a way to create the first admin, rate limiting, email verification, and communication between modules (domain events are collected but not sent).
+> **Status:** registration, login, sessions and profile work end to end on PostgreSQL. Not included yet: endpoints for admins, rate limiting, email verification, and communication between modules (domain events are collected but not sent).
 
 ## Architecture
 
@@ -72,7 +72,7 @@ Anastasya.sln
 │
 ├── src/
 │   ├── Host/
-│   │   └── Anastasya.Api/                 # startup, middleware, CORS, module registration
+│   │   └── Anastasya.Api/                 # startup, middleware, CORS, API docs, module registration
 │   │
 │   ├── Shared/
 │   │   ├── Anastasya.Shared.Domain/
@@ -97,6 +97,7 @@ Anastasya.sln
 │           │   ├── Authentication/        # JWT, password hashing
 │           │   ├── Endpoints/             # routes, refresh token cookie
 │           │   ├── Persistence/           # DbContext, repository, table mapping, migrations
+│           │   ├── Seeding/               # first admin
 │           │   └── IdentityModule.cs      # the module's entry point
 │           └── Anastasya.Modules.Identity.Contracts/       # empty until another module needs Identity
 │
@@ -143,6 +144,8 @@ The architecture tests check every project under `src/`, including new modules. 
 | PUT | `/api/v1/users/me/password` | yes | Change the password |
 | GET | `/health` | no | Includes the database |
 
+In development, interactive docs are at `http://localhost:5080/scalar` and the OpenAPI file is at `/openapi/v1.json`. Neither is served in production.
+
 Send the access token as `Authorization: Bearer <token>`. Notes for frontends:
 
 - The refresh token is an `HttpOnly`, `Secure`, `SameSite=Strict` cookie, so requests need `credentials: "include"` and the frontend has to be on the same site as the API (`app.example.com` with `api.example.com`, or any `localhost` port).
@@ -156,9 +159,22 @@ Send the access token as `Authorization: Bearer <token>`. Notes for frontends:
 | `ConnectionStrings:Database` | yes | PostgreSQL connection |
 | `Identity:Jwt:SigningKey` | yes | At least 32 characters. The API does not start without it |
 | `Identity:Jwt:AccessTokenLifetime`, `RefreshTokenLifetime` | no | Default 15 minutes and 7 days |
+| `Identity:AdminSeed:Email`, `Password`, `FullName` | for the first admin | See below |
 | `Cors:AllowedOrigins` | for browser frontends | Allowed frontend addresses |
 
 `appsettings.Development.json` holds values for local use only. In production, set the secrets as environment variables, for example `Identity__Jwt__SigningKey`.
+
+### First admin
+
+Registering only creates normal users. To get the first admin, set an email and password and start the API once the migrations are applied:
+
+```bash
+Identity__AdminSeed__Email=admin@example.com Identity__AdminSeed__Password=<password> dotnet run --project src/Host/Anastasya.Api
+```
+
+In PowerShell, set them first with `$env:Identity__AdminSeed__Email = "admin@example.com"` and `$env:Identity__AdminSeed__Password = "<password>"`.
+
+Nothing happens if an admin already exists. If the email belongs to a normal user, that user is not promoted and a warning is logged. An invalid email or password stops the startup.
 
 ## Adding a module
 

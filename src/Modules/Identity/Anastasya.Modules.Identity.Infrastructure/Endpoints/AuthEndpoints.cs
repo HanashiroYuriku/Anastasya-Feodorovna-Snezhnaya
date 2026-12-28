@@ -21,10 +21,28 @@ internal static class AuthEndpoints
     {
         var group = endpoints.MapGroup(Prefix).WithTags("Auth");
 
-        group.MapPost("/register", Register);
-        group.MapPost("/login", Login);
-        group.MapPost("/refresh", Refresh);
-        group.MapPost("/logout", Logout);
+        group.MapPost("/register", Register)
+            .WithSummary("Create an account")
+            .Produces<RegisterResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        group.MapPost("/login", Login)
+            .WithSummary("Log in")
+            .WithDescription("Returns the access token and sets the refresh token as an HttpOnly cookie.")
+            .Produces<AccessTokenResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
+
+        group.MapPost("/refresh", Refresh)
+            .WithSummary("Get a new access token")
+            .WithDescription("Uses and replaces the refresh token cookie. Reusing an old one ends every session.")
+            .Produces<AccessTokenResponse>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
+
+        group.MapPost("/logout", Logout)
+            .WithSummary("End this session")
+            .Produces(StatusCodes.Status204NoContent);
     }
 
     private static async Task<IResult> Register(

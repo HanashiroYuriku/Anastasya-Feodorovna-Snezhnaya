@@ -30,11 +30,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     // The refresh token cookie is Secure, so the address has to be https.
     // Cookies are handled by TestClient, because some tests replay an old one
-    public TestClient CreateTestClient() => new(CreateClient(new WebApplicationFactoryClientOptions
+    public TestClient CreateTestClient() => CreateTestClient(this);
+
+    // For a host with other settings, made with WithWebHostBuilder
+    public static TestClient CreateTestClient(WebApplicationFactory<Program> api, string? email = null) => new(api.CreateClient(new WebApplicationFactoryClientOptions
     {
         BaseAddress = new Uri("https://localhost"),
         HandleCookies = false,
-    }));
+    }), email);
 
     public override async ValueTask DisposeAsync()
     {
