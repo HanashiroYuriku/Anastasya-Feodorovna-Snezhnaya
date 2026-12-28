@@ -1,7 +1,7 @@
 namespace Anastasya.Shared.Domain.Results;
 
 // For failures the caller is expected to handle. Bugs and broken infrastructure still throw
-public class Result
+public class Result : IFailureFactory<Result>
 {
     private readonly Error? _error;
 
@@ -17,6 +17,8 @@ public class Result
         ?? throw new InvalidOperationException("A successful result has no error.");
 
     public static Result Success() => new(null);
+
+    static Result IFailureFactory<Result>.Failure(Error error) => error;
 
     public static implicit operator Result(Error error)
     {

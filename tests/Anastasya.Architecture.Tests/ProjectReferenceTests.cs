@@ -38,6 +38,22 @@ public class ProjectReferenceTests
         Assert.Empty(project.ExternalReferences);
     }
 
+    [Theory]
+    [MemberData(nameof(ProjectNames))]
+    public void Application_DoesNotUseEntityFrameworkOrAspNetCore(string projectName)
+    {
+        var project = _projects.Single(p => p.Name == projectName);
+        if (LayerOf(projectName) is not "Application")
+        {
+            return;
+        }
+
+        Assert.DoesNotContain(project.ExternalReferences, r =>
+            r.Contains("EntityFrameworkCore", StringComparison.Ordinal)
+            || r.StartsWith("Npgsql", StringComparison.Ordinal)
+            || r.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal));
+    }
+
     private static bool IsAllowed(string from, string to)
     {
         if (from == Host)

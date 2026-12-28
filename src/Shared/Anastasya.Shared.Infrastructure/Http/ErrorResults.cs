@@ -18,9 +18,12 @@ public static class ErrorResults
             _ => throw new ArgumentOutOfRangeException(nameof(error), error.Type, "Unknown error type."),
         };
 
-        return Results.Problem(
-            statusCode: status,
-            detail: error.Message,
-            extensions: new Dictionary<string, object?> { ["code"] = error.Code });
+        var extensions = new Dictionary<string, object?> { ["code"] = error.Code };
+        if (error.Fields is not null)
+        {
+            extensions["errors"] = error.Fields;
+        }
+
+        return Results.Problem(statusCode: status, detail: error.Message, extensions: extensions);
     }
 }

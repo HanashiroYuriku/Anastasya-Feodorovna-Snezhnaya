@@ -1,6 +1,6 @@
 namespace Anastasya.Shared.Domain.Results;
 
-public sealed class Result<T> : Result
+public sealed class Result<T> : Result, IFailureFactory<Result<T>>
 {
     private readonly T? _value;
 
@@ -18,6 +18,8 @@ public sealed class Result<T> : Result
     public T Value => IsSuccess
         ? _value!
         : throw new InvalidOperationException($"A failed result has no value ({Error.Code}).");
+
+    static Result<T> IFailureFactory<Result<T>>.Failure(Error error) => error;
 
     public static implicit operator Result<T>(T value)
     {

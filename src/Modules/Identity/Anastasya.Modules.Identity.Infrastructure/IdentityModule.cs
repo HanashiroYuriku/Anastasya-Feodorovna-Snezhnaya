@@ -1,3 +1,9 @@
+using Anastasya.Modules.Identity.Application.Abstractions;
+using Anastasya.Modules.Identity.Infrastructure.Authentication;
+using Anastasya.Modules.Identity.Infrastructure.Endpoints;
+using Anastasya.Modules.Identity.Infrastructure.Persistence;
+using Anastasya.Shared.Application;
+using Anastasya.Shared.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -8,11 +14,19 @@ public static class IdentityModule
 {
     public static IServiceCollection AddIdentityModule(this IServiceCollection services)
     {
+        services.AddModuleApplication<IUserRepository>();
+        services.AddModuleDbContext<IdentityDbContext>(IdentityDbContext.SchemaName);
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddJwtAuthentication();
+
         return services;
     }
 
     public static IEndpointRouteBuilder MapIdentityModule(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapAuthEndpoints();
+        endpoints.MapUserEndpoints();
+
         return endpoints;
     }
 }

@@ -15,6 +15,12 @@ public static class UserErrors
             "user.invalid_password",
             $"The password must have {User.MinPasswordLength} to {User.MaxPasswordLength} characters.");
 
+    public static readonly Error EmailTaken =
+        Error.Conflict("user.email_taken", "The email address is already registered.");
+
+    public static readonly Error NotFound =
+        Error.NotFound("user.not_found", "The user does not exist.");
+
     public static readonly Error WrongCurrentPassword =
         Error.Validation("user.wrong_current_password", "The current password is not correct.");
 

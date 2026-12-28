@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The real API over HTTP against a real PostgreSQL in Docker (Testcontainers): Docker must be running -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Host\Anastasya.Api\Anastasya.Api.csproj" />
+  </ItemGroup>
+
+</Project>

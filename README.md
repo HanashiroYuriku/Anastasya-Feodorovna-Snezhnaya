@@ -2,7 +2,7 @@
 
 A .NET 10 template for a modular monolith built with Domain-Driven Design. Code uses the short name `Anastasya`.
 
-> **Status:** the shared building blocks and the Identity business rules are in place. There is no database connection or auth endpoint yet.
+> **Status:** registration, login, sessions and profile work end to end on PostgreSQL. Not included yet: a way to create the first admin, rate limiting, email verification, and communication between modules (domain events are collected but not sent).
 
 ## Architecture
 
@@ -51,6 +51,16 @@ flowchart TD
 
 `Shared` has the same layers, but holds only technical building blocks. Code that belongs to one business area goes in a module.
 
+### What happens in a request
+
+`POST /api/v1/auth/login`, from the outside in:
+
+1. The **endpoint** (`Infrastructure/Endpoints`) turns the JSON body into a `LoginCommand` and sends it to the mediator.
+2. The **behaviors** (`Shared.Application`) log the outcome and check the input. Invalid input stops here with a message per field.
+3. The **handler** (`Application/Auth/Login.cs`) loads the `User`, calls `user.Login(...)`, and saves.
+4. The **aggregate** (`Domain/Users/User.cs`) decides: wrong password, locked, or success.
+5. The endpoint turns the `Result` into an HTTP response.
+
 ### Folder structure
 
 ```text
@@ -58,36 +68,46 @@ Anastasya.sln
 ├── Directory.Build.props                  # build settings for every project (warnings are errors)
 ├── Directory.Packages.props               # every NuGet version in one place
 ├── docker-compose.yml                     # local PostgreSQL
+├── .config/dotnet-tools.json              # dotnet-ef, for migrations
 │
 ├── src/
 │   ├── Host/
-│   │   └── Anastasya.Api/                 # startup, middleware, module registration
+│   │   └── Anastasya.Api/                 # startup, middleware, CORS, module registration
 │   │
 │   ├── Shared/
 │   │   ├── Anastasya.Shared.Domain/
 │   │   │   ├── Entities/                  # Entity, AggregateRoot, ValueObject, auditing and soft delete interfaces
 │   │   │   └── Results/                   # Result, Error
 │   │   ├── Anastasya.Shared.Application/
-│   │   │   └── Abstractions/              # ICurrentUser
+│   │   │   ├── Abstractions/              # ICurrentUser
+│   │   │   └── Behaviors/                 # validation and logging around every command and query
 │   │   └── Anastasya.Shared.Infrastructure/
 │   │       ├── Http/                      # Error to HTTP response, current user from the request
-│   │       └── Persistence/               # ModuleDbContext, AuditInterceptor
+│   │       └── Persistence/               # ModuleDbContext, AuditInterceptor, database registration
 │   │
 │   └── Modules/
 │       └── Identity/                      # users and authentication
 │           ├── Anastasya.Modules.Identity.Domain/
 │           │   └── Users/                 # User (aggregate), RefreshToken, Email, Role
-│           ├── Anastasya.Modules.Identity.Application/     # empty for now
-│           ├── Anastasya.Modules.Identity.Infrastructure/  # IdentityModule, no services yet
-│           └── Anastasya.Modules.Identity.Contracts/       # empty for now
+│           ├── Anastasya.Modules.Identity.Application/
+│           │   ├── Abstractions/          # IUserRepository, ITokenService
+│           │   ├── Auth/                  # Register, Login, RefreshSession, Logout
+│           │   └── Users/                 # GetProfile, UpdateProfile, ChangePassword
+│           ├── Anastasya.Modules.Identity.Infrastructure/
+│           │   ├── Authentication/        # JWT, password hashing
+│           │   ├── Endpoints/             # routes, refresh token cookie
+│           │   ├── Persistence/           # DbContext, repository, table mapping, migrations
+│           │   └── IdentityModule.cs      # the module's entry point
+│           └── Anastasya.Modules.Identity.Contracts/       # empty until another module needs Identity
 │
 └── tests/
     ├── Anastasya.Architecture.Tests/              # project references and domain encapsulation
     ├── Anastasya.Shared.Tests/                    # building blocks
-    └── Anastasya.Modules.Identity.Domain.Tests/   # Identity business rules, no database
+    ├── Anastasya.Modules.Identity.Domain.Tests/   # Identity business rules, no database
+    └── Anastasya.Modules.Identity.IntegrationTests/  # the real API and PostgreSQL in Docker
 ```
 
-The architecture tests check every project under `src/`, including new modules. A forbidden project reference, a library in `Domain` or `Contracts`, or a public setter in `Domain` fails the test run.
+The architecture tests check every project under `src/`, including new modules. A forbidden project reference, a library in `Domain` or `Contracts`, EF Core or ASP.NET Core in `Application`, or a public setter in `Domain` fails the test run.
 
 ## Conventions
 
@@ -96,9 +116,11 @@ The architecture tests check every project under `src/`, including new modules. 
 - **Ids** are UUID v7 by default. For another type, derive from `Entity<TId>` or `AggregateRoot<TId>`: `int` and `long` are generated by the database, other types are passed to the constructor.
 - **Value objects** are sealed records deriving from `ValueObject`, created through a method that returns a `Result`.
 - **Expected failures** return `Result` / `Error`; endpoints turn them into RFC 7807 responses with `ToProblem()`. Exceptions are for bugs and infrastructure failures.
+- **Use cases** are one file each: the command or query, its validator, and its handler. They return `Result` or `Result<T>`. Validators only make input errors friendlier; the rules themselves stay in the domain.
 - **Audit fields** are stamped by `AuditInterceptor` on save. Never set them by hand.
 - **Soft delete** is opt-in with `ISoftDeletable`. Call `Remove` as usual; to read deleted rows, use `IgnoreQueryFilters([ModuleDbContext.SoftDeleteFilter])`. Two limits: `ExecuteDelete` and `ExecuteUpdate` bypass the interceptor, and loaded child entities that are not `ISoftDeletable` can be deleted permanently along with their parent.
-- **DbContexts** derive from `ModuleDbContext`, one schema per module. Do not join across modules.
+- **DbContexts** derive from `ModuleDbContext`, one schema per module. Do not join across modules. Table and column names are snake_case.
+- **Changing a user** starts with one of the repository's `ForUpdate` methods, which lock the row until `SaveChangesAsync`. Without the lock, parallel logins could get past the failed login limit.
 
 ## Identity rules
 
@@ -108,21 +130,59 @@ The architecture tests check every project under `src/`, including new modules. 
 - Changing the password ends every session.
 - New users get the `User` role; `Admin` has to be given explicitly.
 
+## API
+
+| Method | Path | Login required | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/v1/auth/register` | no | Create an account |
+| POST | `/api/v1/auth/login` | no | Returns `accessToken`, sets the refresh token cookie |
+| POST | `/api/v1/auth/refresh` | cookie | New access token, replaces the cookie |
+| POST | `/api/v1/auth/logout` | cookie | Ends this session |
+| GET | `/api/v1/users/me` | yes | Own profile |
+| PUT | `/api/v1/users/me` | yes | Change `fullName` |
+| PUT | `/api/v1/users/me/password` | yes | Change the password |
+| GET | `/health` | no | Includes the database |
+
+Send the access token as `Authorization: Bearer <token>`. Notes for frontends:
+
+- The refresh token is an `HttpOnly`, `Secure`, `SameSite=Strict` cookie, so requests need `credentials: "include"` and the frontend has to be on the same site as the API (`app.example.com` with `api.example.com`, or any `localhost` port).
+- Never send two refresh requests at once. The second one reuses the token and logs the user out everywhere, so share one pending refresh between requests and browser tabs.
+- An access token stays valid until it expires (15 minutes), even after logout or a role change.
+
+## Configuration
+
+| Setting | Required | Meaning |
+| --- | --- | --- |
+| `ConnectionStrings:Database` | yes | PostgreSQL connection |
+| `Identity:Jwt:SigningKey` | yes | At least 32 characters. The API does not start without it |
+| `Identity:Jwt:AccessTokenLifetime`, `RefreshTokenLifetime` | no | Default 15 minutes and 7 days |
+| `Cors:AllowedOrigins` | for browser frontends | Allowed frontend addresses |
+
+`appsettings.Development.json` holds values for local use only. In production, set the secrets as environment variables, for example `Identity__Jwt__SigningKey`.
+
 ## Adding a module
 
 1. Create `src/Modules/<Name>/` with the four projects `Anastasya.Modules.<Name>.{Domain,Application,Infrastructure,Contracts}`, using the same references as Identity.
 2. Add a `<Name>Module` class in `Infrastructure` with `Add<Name>Module` and `Map<Name>Module`, like `IdentityModule`.
 3. Reference that `Infrastructure` project from `Anastasya.Api` and call both methods in `Program.cs`.
-4. Add the projects to `Anastasya.sln` and run `dotnet test`.
+4. Add the projects to `Anastasya.sln`, create the first migration (see below), and run `dotnet test`.
 
 ## Getting started
 
 Requires the .NET 10 SDK and Docker.
 
 ```bash
-docker compose up -d                          # PostgreSQL on localhost:5432 (not used by the API yet)
+dotnet tool restore
+docker compose up -d --wait                   # PostgreSQL on localhost:5433
+dotnet ef database update --project src/Modules/Identity/Anastasya.Modules.Identity.Infrastructure --startup-project src/Host/Anastasya.Api --context IdentityDbContext
 dotnet run --project src/Host/Anastasya.Api   # http://localhost:5080/health
-dotnet test
+dotnet test                                   # integration tests start their own database in Docker
 ```
 
-Override the database defaults with a `.env` file: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`.
+After changing an entity or its mapping, add a migration. A test fails if you forget:
+
+```bash
+dotnet ef migrations add <Name> --project src/Modules/Identity/Anastasya.Modules.Identity.Infrastructure --startup-project src/Host/Anastasya.Api --context IdentityDbContext -o Persistence/Migrations
+```
+
+Override the database defaults with a `.env` file: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`. Change `ConnectionStrings:Database` to match.
