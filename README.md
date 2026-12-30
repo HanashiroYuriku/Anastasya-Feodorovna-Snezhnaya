@@ -302,8 +302,14 @@ dotnet test
 
 ## License
 
-No license file yet.
+[MIT](LICENSE)
 
 ## Credits & Acknowledgements
 
 * **Hanashiro Yuriku | Dionisius Geovanni Caesario**
+* **Claude Code** - *AI Pair Programmer*
+  Assisted in building the template under the author's direction, and prepared this README and the AGENTS.md guide.
+* **Yuriku & Agents** - *Personal AI team, powered by Claude*
+  Tokiha (Application Maintainer): checks this README against the shared format, and its entry in the shared project list.
+
+**Disclaimer:** *The name Anastasya Feodorovna Snezhnaya is inspired by a character from Genshin Impact. This project is open-source, purely for personal/educational purposes, and is not affiliated with, endorsed, or sponsored by HoYoverse/Cognosphere.*
